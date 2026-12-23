@@ -120,6 +120,8 @@ body.insky #crumb{background:linear-gradient(#064451 55%,#06445100)}#crumb:empty
 #searchbox{padding-inline-end:4px}#go{flex:none;height:36px;padding:0 16px;border-radius:18px;background:var(--deep);color:#fff;font-size:16px;font-weight:500;line-height:1}#q{min-width:0}
 .ways{display:grid;gap:8px;margin-top:8px}.ways .chip{width:100%;padding:7px 14px}.ways b{display:block;font-weight:500;font-size:17px}
 @media(max-width:899px){#sheet:has(.ways){max-height:54%}}
+/* نتائج البحث: الصلة بلون يبرزها، وأزرار التضييق */
+.row .rl{display:block;font-style:normal;font-size:15.5px;color:var(--gold)}.hint.nx{margin-bottom:0}#results .act{width:100%;margin:12px 0;min-height:46px;border-radius:14px}#results .tabs{padding-bottom:8px;border-bottom:1px solid var(--line)}#results .chip small{display:inline}
 
 #gate{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:24px;background:linear-gradient(#0DA4AB,#177C84 60%,#06626D);color:#fff;text-align:center}
 #gate>div{width:min(100%,340px)}#gate h2{font-size:32px;font-weight:700;margin:0 0 22px}#gate label{display:block;font-size:17px;margin-bottom:10px}
@@ -318,13 +320,23 @@ function index() {
   for (const p of Object.values(P)) { if (p.b) EVENTS.push({ t: 'b', a: p.i, d: p.b }); if (p.d) EVENTS.push({ t: 'd', a: p.i, d: p.d }); }
   DIST = { [ROOT]: 0 }; let fr = [ROOT];
   while (fr.length) { const nx = []; for (const x of fr) for (const [y] of near(x)) if (!(y in DIST)) { DIST[y] = DIST[x] + 1; nx.push(y); } fr = nx; }
-  IDX = null; HEADS = null;
+  IDX = null; HEADS = null; INN = null;
 }
 const near = x => [...[P[x].f, P[x].m].filter(Boolean).map(y => [y, 'up']), ...(KIDS[x] || []).map(y => [y, 'down']), ...P[x].s.map(y => [y, 'side'])];
 const NM = id => P[id]?.n || 'غير معروف';
 const SHEETS = { H: 'جداول الأسر', B: 'جداول الأسر', Q: 'جداول الأسر' };
 function lineage(id, n = 9) { let s = NM(id), c = id, k = 1; while (P[c].f && k++ < n) { s += (P[c].n ? ' ' : P[c].g ? ' بنت ' : ' ابن ') + NM(P[c].f); c = P[c].f; } if (P[c].u && k <= n) s += ' ' + P[c].u; return s; }
 function short(id, n = 3) { if (!P[id].n && P[id].f && n > 1) return (P[id].g ? 'بنت ' : 'ابن ') + short(P[id].f, n - 1); const o = [NM(id)]; let c = id; while (P[c].f && o.length < n) o.push(NM(c = P[c].f)); if (P[c].u && o.length < n) o.push(P[c].u); return o.join(' '); }
+// ضابط الشجرة: ذرية كل جد وجدة لصاحبها ولزوجه، وأزواجهم، ثم والدا كل زوج وإخوته وأزواجهم وأولادهم. ومن عداهم لا يظهر في الأبواب، ويأتي في البحث في آخره
+let INN = null, BLD = null;
+function inner() {
+  if (INN) return INN; const up = r => { const s = new Set(), q = [r]; while (q.length) { const x = q.pop(); if (!x || s.has(x)) continue; s.add(x); q.push(P[x].f, P[x].m); } return s; };
+  BLD = new Set([ROOT, ...P[ROOT].s].flatMap(x => [...up(x)])); for (const x of BLD) for (const c of KIDS[x] || []) BLD.add(c);
+  INN = new Set(BLD); const all = L => { for (const x of L) if (x) INN.add(x); };
+  for (const x of BLD) for (const s of P[x].s) if (!BLD.has(s)) { all([s, P[s].f, P[s].m]); for (const q of [P[s].f, P[s].m]) for (const c of KIDS[q] || []) all([c, ...P[c].s, ...(KIDS[c] || [])]); }
+  return INN;
+}
+function headIn(id) { const I = inner(); let c = id, h = id, n = 0; while (P[c].f && I.has(P[c].f) && n++ < 40) { c = P[c].f; if (P[c].n) h = c; } return h; }
 function headOf(id) { let c = id, h = id, seen = 0; while (P[c].f && seen++ < 40) { c = P[c].f; if (P[c].n) h = c; } return h; }
 const MONTHS = ['', 'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 let HF = null; try { HF = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }); } catch {}
@@ -667,6 +679,7 @@ function sim(t, w, end) {   // 0 مطابق، 9 لا يشبه
   else { const n = Math.min(a.length, b.length), d = lev(a, b, 2); v = d === 1 && n >= 3 ? 1.5 : d === 2 && n >= 6 ? 2.2 : 9; if (v < 9 && VOC.has(a)) v = 9; }   // «محمد» اسم قائم بذاته، فلا يُحسب خطأً من «أحمد»
   if (simC.size > 60000) simC.clear(); simC.set(key, v); return v;
 }
+let WEAK = new Set();      // نتائج أبعد من المكتوب: اختلاف في الكتابة أو تخطي أجداد
 function search(q) {
   build(); let sp = 0; q = q.trim(); const m = q.match(/^(زوجة|زوجه|زوج)\s+(.+)/); if (m) { sp = 1; q = m[2]; }
   const T = words(q); if (!T.length || !T[0]) return [];
@@ -681,15 +694,34 @@ function search(q) {
   for (const k in P) { const id = +k, s0 = best(T[0], id, T.length === 1); if (s0 >= 9) continue;
     let j = 1, s = s0; while (j < T.length) { const v = best(T[j], id, j === T.length - 1); if (v >= 1.5) break; s += v; j++; }
     let r = s + rest(j, id, 3); if (j > 1) r = Math.min(r, s0 + rest(1, id, 3));
-    if (r < 20) out.push([id, r * 10 + Math.min(DIST[id] ?? 30, 30) * .35 + (IDX[id].length > 1 && T.length === 1 ? 1 : 0)]); }
-  out.sort((a, b) => a[1] - b[1]); let ids = out.map(o => o[0]); if (sp) ids = [...new Set(ids.flatMap(i => P[i].s))]; return ids;
+    if (r < 20) out.push([id, r, r * 10 + Math.min(DIST[id] ?? 30, 30) * .35 + (IDX[id].length > 1 && T.length === 1 ? 1 : 0)]); }
+  out.sort((a, b) => a[2] - b[2]); const best_ = Math.min(...out.map(o => o[1])); WEAK = new Set(out.filter(o => o[1] > best_ + 1.2).map(o => o[0])); let ids = out.map(o => o[0]); if (sp) ids = [...new Set(ids.flatMap(i => P[i].s))]; return ids;
 }
-const row = (id, attr = 'data-go', rel) => { const p = P[id], mo = p.m && P[p.m].n ? (p.g ? 'أمها ' : 'أمه ') + short(p.m, 2) : '', hd = headOf(id); return `<button type="button" class="row" ${attr}="${id}"><span><b>${esc(short(id, 4))}</b><small>${esc([years(p), hd !== id && P[hd].n ? 'من ذرية ' + NM(hd) : p.s[0] && P[p.s[0]].n ? (p.g ? 'زوجها ' : 'زوجته ') + short(p.s[0], 2) : '', mo].filter(Boolean).join(' · '))}</small></span>${rel ? `<em>${esc(rel)}</em>` : ''}</button>`; };
+// نتيجة البحث: الاسم، ثم صلته بصاحب الشجرة، ثم ما يميزه عن سميّه
+function hit(id) {
+  const p = P[id], mo = p.m && P[p.m].n ? (p.g ? 'أمها ' : 'أمه ') + short(p.m, 2) : '', sp = p.s.filter(s => P[s].n).slice(0, 2).map(s => short(s, 2)).join(' و'), hd = headOf(id), k = (KIDS[id] || []).filter(c => P[c].n).slice(0, 3).map(NM).join('، '), rel = id === ROOT ? '' : relText(ROOT, id); let al = ''; for (let x = id; x && !al; x = P[x].f) al = P[x].al || '';
+  return `<button type="button" class="row" data-go="${id}"><span><b>${esc(short(id, 4))}</b>${rel ? `<i class="rl">${esc(rel)}</i>` : ''}<small>${esc([years(p), sp && (p.g ? 'زوجها ' : 'زوجته ') + sp, mo, !sp && !mo && k ? (p.g ? 'أولادها: ' : 'أولاده: ') + k : '', al ? 'من ' + al : hd !== id && P[hd].n ? 'من ذرية ' + NM(hd) : ''].filter(Boolean).slice(0, 4).join(' · '))}</small></span></button>`;
+}
+// للتضييق: الاسم التالي في نسب النتائج، مثل من كتب «محمد» يختار اسم الأب
+function nextNames(ids, q) {
+  const T = words(q), by = {};
+  for (const id of ids) { let c = id, w = words(NM(c)); while (w.length < T.length && P[c].f) w.push(...words(NM(c = P[c].f))); const f = P[c].f; if (!f || !P[f].n || !T.every((t, i) => w[i] && sim(t, w[i], i === T.length - 1) < 1.5)) continue; const s = NM(f).replace(/\s*\(.*?\)/g, '').trim(), k = nrm(s).trim(); (by[k] ||= [s, 0])[1]++; }
+  return Object.values(by).sort((a, b) => b[1] - a[1]).slice(0, 12);
+}
+let RQ = '', RN = 12, RF = false, RW = false;      // عدد المعروض، وهل فُتح من هم خارج الضابط
 function results() {
   const q = $('#q').value, R = $('#results'); if (document.activeElement !== $('#q') && !q) { if (!picking) R.hidden = true; return; } R.hidden = false;
-  if (!q.trim()) { const rec = store.get('recent', []).filter(i => P[i]); R.innerHTML = `<p class="hint">${picking ? 'اكتب اسم الشخص لاختياره.' : 'اكتب الاسم ثم أسماء الآباء، مثل: محمد أحمد علي'}</p>` + rec.map(i => row(i)).join(''); return; }
-  const ids = search(q), show = ids.slice(0, 40);
-  R.innerHTML = show.length ? show.map((i, n) => row(i, 'data-go', n < 10 ? relText(ME, i) : '')).join('') + (ids.length > 40 ? `<p class="hint">وغيرهم ${ids.length - 40}. زد اسم الأب أو الجد لتضييق البحث.</p>` : '') : '<p class="hint">لا يوجد اسم قريب من هذا. جرّب الاسم الأول وحده.</p>'; R.scrollTop = 0;
+  if (q !== RQ) { RQ = q; RN = 12; RF = RW = false; R.scrollTop = 0; }
+  if (!q.trim()) { const rec = store.get('recent', []).filter(i => P[i]); R.innerHTML = `<p class="hint">${picking ? 'اكتب اسم الشخص لاختياره.' : 'اكتب الاسم ثم أسماء الآباء، مثل: محمد أحمد علي'}</p>` + rec.map(hit).join(''); return; }
+  const ids = search(q), I = inner(), nearBy = ids.filter(i => I.has(i) && !WEAK.has(i)), weak = ids.filter(i => I.has(i) && WEAK.has(i)), far = ids.filter(i => !I.has(i) && !WEAK.has(i)), NX = nearBy.length > 5 && !/^زوج/.test(q.trim()) ? nextNames(nearBy, q) : [];
+  let H = ''; if (!ids.length) H = '<p class="hint">لا يوجد اسم قريب من هذا. جرّب الاسم الأول وحده.</p>';
+  else if (!nearBy.length) H = '<p class="hint">لا أحد من الأقارب والأصهار بهذا الاسم.</p>';
+  if (NX.length > 1) H += `<p class="hint nx">${nearBy.length} نتيجة، الأقرب أولًا. اختر اسم الأب للتضييق:</p><div class="tabs">${NX.map(([s, n]) => `<button type="button" class="chip" data-narrow="${esc(s)}">${esc(s)} <small>${n}</small></button>`).join('')}</div>`;
+  H += nearBy.slice(0, RN).map(hit).join(''); const left = nearBy.length - RN;
+  if (left > 0) H += `<button type="button" class="act quiet" data-rmore="1">المزيد (${left})</button>`;
+  if (weak.length) H += RW ? '<p class="hint nx">أسماء قريبة مما كتبت:</p>' + weak.slice(0, 30).map(hit).join('') : `<button type="button" class="act quiet" data-rweak="1">أسماء قريبة مما كتبت (${weak.length})</button>`;
+  if (far.length) H += RF ? '<p class="hint nx">خارج الأقارب والأصهار:</p>' + far.slice(0, 40).map(hit).join('') + (far.length > 40 ? `<p class="hint">وغيرهم ${far.length - 40}. زد اسم الأب أو الجد.</p>` : '') : `<button type="button" class="act quiet" data-rfar="1">خارج الأقارب والأصهار (${far.length})</button>`;
+  R.innerHTML = H;
 }
 let qt; $('#q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(results, 90); });
 $('#q').addEventListener('focus', results);
@@ -773,24 +805,23 @@ function timeline() {
 /* ===== أبواب العائلة ===== */
 let HEADS = null, AL = {};       // AL: جد الباب ← من تُسمى به الأسرة، مثل «آل فلان»
 function heads() {
-  if (HEADS) return HEADS; const cnt = {}, grp = {};
-  for (const k in P) { const h = headOf(+k); cnt[h] = (cnt[h] || 0) + 1; }
+  if (HEADS) return HEADS; const I = inner(), cnt = {}, lead = {};
+  // lead: من دخلت به أسرة الأصهار، وهو أقربهم إلى صاحب الشجرة من المتزوجين بأقاربه
+  for (const x of I) { const h = headIn(x); cnt[h] = (cnt[h] || 0) + 1; if (!BLD.has(x) && P[x].s.some(s => BLD.has(s)) && !(DIST[lead[h]] <= DIST[x])) lead[h] = x; }
   const anc = r => { const s = new Set(), q = r ? [r] : []; while (q.length) { const x = q.pop(); if (s.has(x)) continue; s.add(x); for (const y of [P[x].f, P[x].m]) if (y) q.push(y); } return s; };
-  const p = P[ROOT], A = anc(p.f), M = anc(p.m), W = new Set(p.s.flatMap(s => [...anc(s)])), hs = S => new Set([...S].map(headOf)), a = hs(A), m = hs(M), w = hs(W);
-  HEADS = [[], [], [], [], []]; AL = {};
+  const p = P[ROOT], A = anc(p.f), M = anc(p.m), W = new Set(p.s.flatMap(s => [...anc(s)])), hs = S => new Set([...S].map(headIn)), a = hs(A), m = hs(M), w = hs(W);
+  HEADS = [[], [], [], []]; AL = {}; LEAD = lead;
   // من سُمّيت به أسرة وفوقه في عمود نسبه اسم آخر له سطر وحده
-  const sub = [], up = k => { for (let x = P[k].f; x; x = P[x].f) if (P[x].al) return true; }; for (const k in P) if (P[k].al) up(k) ? sub.push(+k) : AL[headOf(+k)] = +k;
-  // الأصهار: أهل من تزوج من أقارب صاحب الشجرة بالدم. ومن عداهم في «أسر أخرى»
-  const kin = new Set([...A, ...M]); for (const x of kin) for (const c of KIDS[x] || []) kin.add(c);
-  const law = new Set(), seen = new Set(), st = [...kin].flatMap(x => P[x].s).filter(x => !kin.has(x)); while (st.length) { const x = st.pop(); if (seen.has(x)) continue; seen.add(x); law.add(headOf(x)); for (const y of [P[x].f, P[x].m]) if (y) st.push(y); }
-  for (const k in cnt) { const h = +k, d = a.has(h) ? 0 : m.has(h) ? 1 : w.has(h) ? 2 : law.has(h) ? 3 : 4; if (cnt[h] >= (d > 2 ? 8 : 2) && P[h].n) HEADS[d].push([h, cnt[h]]); if (a.has(h) && m.has(h) && P[h].n) HEADS[1].push([h, cnt[h]]); }
+  const sub = [], up = k => { for (let x = P[k].f; x; x = P[x].f) if (P[x].al) return true; }; for (const k in P) if (P[k].al && I.has(+k)) up(k) ? sub.push(+k) : AL[headIn(+k)] = +k;
+  for (const k in cnt) { const h = +k, d = a.has(h) ? 0 : m.has(h) ? 1 : w.has(h) ? 2 : 3; if (!P[h].n || cnt[h] < (d > 2 ? 5 : 2) || (d > 2 && !lead[h])) continue; HEADS[d].push([h, cnt[h]]); if (a.has(h) && m.has(h)) HEADS[1].push([h, cnt[h]]); }
   for (const k of sub) {
-    const up1 = P[k].s.flatMap(s => [P[s].f, P[s].m]), h = headOf(k), d = up1.some(x => M.has(x) && !A.has(x)) ? 1 : up1.some(x => A.has(x)) ? 0 : Math.max(0, HEADS.findIndex(l => l.some(([y]) => y === h)));
-    let n = 1; const q = [k]; while (q.length) for (const c of KIDS[q.pop()] || []) if (P[c].f ? headOf(c) === h : 0) { n++; if (!P[c].g) q.push(c); }
+    const up1 = P[k].s.flatMap(s => [P[s].f, P[s].m]), d = up1.some(x => M.has(x) && !A.has(x)) ? 1 : up1.some(x => A.has(x)) ? 0 : 3;
+    let n = 1; const q = [k]; while (q.length) for (const c of KIDS[q.pop()] || []) if (P[c].f && I.has(c) && headOf(c) === headOf(k)) { n++; if (!P[c].g) q.push(c); }
     AL[k] = k; HEADS[d].push([k, n]);
   }
-  HEADS.forEach(l => l.sort((x, y) => !!AL[y[0]] - !!AL[x[0]] || y[1] - x[1])); return HEADS;
+  HEADS.forEach((l, d) => l.sort((x, y) => !!AL[y[0]] - !!AL[x[0]] || (d > 2 ? DIST[lead[x[0]]] - DIST[lead[y[0]]] : 0) || y[1] - x[1])); return HEADS;
 }
+let LEAD = {}, doorAll = false;
 let door = 0;
 // الباب يفتح على ثلاثة أجيال، وينزل أكثر إن كانت الذرية سلسلة قصيرة مثل صلاح بن محمد. والسعة السابقة تعود مع «البداية» أو «رجوع»
 let opened = null;     // { id: الجد المفتوح، st: السعة قبل فتح الباب }
@@ -803,9 +834,11 @@ function openDoor(id) {
 }
 const shut = () => { if (opened) { stage = opened.st; opened = null; } };
 function doors() {
-  const T = ['أهل الوالد', 'أهل الوالدة', 'أهل الزوجة', 'الأصهار', 'أسر أخرى'], G = heads(), on = T.map((t, i) => i).filter(i => G[i].length); if (!on.includes(door)) door = on[0];
-  const L = G[door];
-  sheet('doors', `<h2>أبواب العائلة</h2><p class="lin">من جهة ${esc(short(ROOT, 2))}. اختر جدًا لتظهر ذريته حوله. العدد لذريته من جهة الأبناء.</p><div class="tabs doors">${on.map(i => `<button type="button" class="chip ${i === door ? 'on' : ''}" data-door="${i}">${T[i]}</button>`).join('')}</div>` + L.map(([g, n]) => [AL[g] || g, n]).map(([h, n]) => `<button type="button" class="row" data-open="${h}"><span><b>${esc(P[h].al || short(h, 3))}</b><small>${esc([years(P[h]), (KIDS[h] || []).slice(0, 3).filter(c => P[c].n).map(NM).join('، ') && 'أولاده: ' + (KIDS[h] || []).slice(0, 3).filter(c => P[c].n).map(NM).join('، ')].filter(Boolean).join(' · '))}</small></span><em>${n - 1} شخصًا</em></button>`).join(''), 1);
+  const T = ['أهل الوالد', 'أهل الوالدة', 'أهل الزوجة', 'الأصهار'], G = heads(), on = T.map((t, i) => i).filter(i => G[i].length); if (!on.includes(door)) door = on[0];
+  const L = doorAll ? G[door] : G[door].slice(0, 25), more = G[door].length - L.length;
+  // الأصهار: بمن دخلت الأسرة، مثل: عبد الله، زوج عمته
+  const by = g => door === 3 && LEAD[g] ? [LEAD[g] === g ? '' : NM(LEAD[g]), relText(ROOT, LEAD[g])].filter(Boolean).join('، ') : '';
+  sheet('doors', `<h2>أبواب العائلة</h2><p class="lin">من جهة ${esc(short(ROOT, 2))}. ${door === 3 ? 'أهل من تزوج من أقاربه، والأقرب إليه أولًا.' : 'اختر جدًا لتظهر ذريته حوله. العدد لذريته من جهة الأبناء.'}</p><div class="tabs doors">${on.map(i => `<button type="button" class="chip ${i === door ? 'on' : ''}" data-door="${i}">${T[i]}</button>`).join('')}</div>` + L.map(([g, n]) => [AL[g] || g, n, by(g)]).map(([h, n, b]) => `<button type="button" class="row" data-open="${h}"><span><b>${esc(P[h].al || short(h, 3))}</b>${b ? `<i class="rl">${esc(b)}</i>` : ''}<small>${esc([years(P[h]), (KIDS[h] || []).slice(0, 3).filter(c => P[c].n).map(NM).join('، ') && 'أولاده: ' + (KIDS[h] || []).slice(0, 3).filter(c => P[c].n).map(NM).join('، ')].filter(Boolean).join(' · '))}</small></span><em>${n - 1} شخصًا</em></button>`).join('') + (more > 0 ? `<button type="button" class="act quiet" data-doorall="1">بقية الأسر (${more})</button>` : ''), 1);
 }
 
 /* ===== سماء العائلة ===== */
@@ -975,6 +1008,10 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button,tr[data-card]'); if (!b) return; const d = b.dataset;
   if (d.nav) { if (picking || !$('#results').hidden) { picking = null; endSearch(); } if (sheetKind === d.nav) return closeSheet(); return NAV[d.nav](); }
   if (d.open) return openDoor(+d.open);
+  if (d.narrow) { $('#q').value = $('#q').value.trim() + ' ' + d.narrow; return results(); }
+  if (d.rmore) { RN += 20; return results(); }
+  if (d.rweak) { RW = true; return results(); }
+  if (d.rfar) { RF = true; return results(); }
   if (d.go) return chosen(+d.go);
   if (d.card) { const id = +d.card; if (!SK.on) goto(id, { src: nodes.has(d.card) ? d.card : focus }); return card(id); }
   if (d.kin) return openKin(+d.kin);
@@ -983,7 +1020,8 @@ document.addEventListener('click', e => {
   if (d.day) { day.setDate(day.getDate() + +d.day); return today(); }
   if (d.tab) return d.tab === 'today' ? today() : timeline();
   if (d.dec) { dec = +d.dec; return timeline(); }
-  if (d.door) { door = +d.door; return doors(); }
+  if (d.doorall) { doorAll = true; const y = $('#body').scrollTop; doors(); $('#body').scrollTop = y; return; }
+  if (d.door) { doorAll = false; door = +d.door; return doors(); }
   if (d.extra) return extraFlip();
   if (d.menu) return MENU[d.menu]();
   if (d.add) return addMenu(+d.add);
