@@ -116,6 +116,11 @@ body.insky #crumb{background:linear-gradient(#064451 55%,#06445100)}#crumb:empty
 .tabs.four{gap:6px}.tabs.four .chip{flex:1 1 auto;padding-inline:4px;font-size:clamp(14px,4vw,16px);text-align:center}
 .tabs.doors{flex-wrap:wrap;gap:6px;overflow:visible}.tabs.doors .chip{flex:1 1 30%;padding-inline:4px;font-size:clamp(14px,4vw,16px);text-align:center}
 
+/* زر البحث، وخيارات القرابة */
+#searchbox{padding-inline-end:4px}#go{flex:none;height:36px;padding:0 16px;border-radius:18px;background:var(--deep);color:#fff;font-size:16px;font-weight:500;line-height:1}#q{min-width:0}
+.ways{display:grid;gap:8px;margin-top:8px}.ways .chip{width:100%;padding:7px 14px}.ways b{display:block;font-weight:500;font-size:17px}
+@media(max-width:899px){#sheet:has(.ways){max-height:54%}}
+
 #gate{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:24px;background:linear-gradient(#0DA4AB,#177C84 60%,#06626D);color:#fff;text-align:center}
 #gate>div{width:min(100%,340px)}#gate h2{font-size:32px;font-weight:700;margin:0 0 22px}#gate label{display:block;font-size:17px;margin-bottom:10px}
 #gate input{width:100%;height:54px;border:0;border-radius:16px;background:#E2EEED;color:#0B2A33;text-align:center;font-size:24px;letter-spacing:.2em}
@@ -129,7 +134,7 @@ body.insky #crumb{background:linear-gradient(#064451 55%,#06445100)}#crumb:empty
 <header id="top">
   <h1>شجرتي</h1>
   <label id="searchbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-  <input id="q" type="search" placeholder="ابحث بالاسم والنسب" autocomplete="off" enterkeyhint="search"></label>
+  <input id="q" type="search" placeholder="الاسم والنسب" autocomplete="off" enterkeyhint="search"><button id="go" type="button">بحث</button></label>
   <button id="help" type="button" aria-label="كيف أستعمل الشجرة؟">؟</button>
 </header>
 <p id="crumb"></p>
@@ -137,7 +142,7 @@ body.insky #crumb{background:linear-gradient(#064451 55%,#06445100)}#crumb:empty
 <div id="tools">
   <button id="back" type="button" hidden><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>رجوع</button>
   <span></span>
-  <button id="less" type="button">تضييق</button><button id="more" type="button">توسيع</button>
+  <button id="alt" type="button" hidden></button><button id="less" type="button">تضييق</button><button id="more" type="button">توسيع</button>
 </div>
 <nav id="nav">
   <button type="button" data-nav="home"><svg viewBox="0 0 24 24"><path d="M12 21v-9M12 14c0-4-5-2-5-7M12 14c0-4 5-2 5-7M12 12V6"/><circle cx="7" cy="5" r="2"/><circle cx="12" cy="4" r="2"/><circle cx="17" cy="5" r="2"/></svg><span>البداية</span></button>
@@ -422,7 +427,7 @@ function planWay(w) {      // الطريق الذهبي بين شخصين
     if (i) { const turn = nx && d !== 'side' && nx !== 'side' && nx !== d, prev = i > 1 && w.dir[i - 2], was = prev && prev !== 'side' && d !== 'side' && prev !== d;
       if (d === 'side') x -= S; else { if (turn || was) x -= S * .58; y += d === 'up' ? -LV : LV; } }
     const end = i === 0 || i === w.path.length - 1;
-    N.push({ k: String(id), id, x, y, role: end ? 'focus' : d === 'side' || nx === 'side' ? 'spouse' : 'parent', s: end ? 1.1 : 1 });
+    N.push({ k: w.path.indexOf(id) < i ? id + '~' + i : String(id), id, x, y, role: end ? 'focus' : d === 'side' || nx === 'side' ? 'spouse' : 'parent', s: end ? 1.1 : 1 });
     if (i) { const a = N[i - 1], b = N[i], ha = CH / 2 * a.s, hb = CH / 2 * b.s;
       const p = d === 'side' ? [a.x - CW / 2 * a.s, a.y, b.x + CW / 2 * b.s, b.y, b.y, b.x + CW / 2 * b.s, b.y]
         : d === 'up' ? [b.x, b.y + hb, a.x, a.y - ha, a.y - ha, a.x, a.y - ha] : [a.x, a.y + ha, b.x, b.y - hb, b.y - hb, b.x, b.y - hb];
@@ -541,7 +546,8 @@ function tick(now) {
   if (busy) kick();
 }
 function chrome() {
-  $('#crumb').textContent = mode === 'way' ? '' : lineage(focus, 6);
+  $('#crumb').textContent = mode === 'way' ? (way.t ? NM(way.b) + ': ' + way.t : '') : lineage(focus, 6);
+  $('#alt').hidden = mode !== 'way' || !(way.of > 1); if (mode === 'way') $('#alt').textContent = `القرابة التالية (${way.i + 1} من ${way.of})`;
   $('#back').hidden = !hist.length && mode === 'tree';
   $('#less').hidden = mode === 'way' || stage === 0; $('#more').hidden = mode === 'way' || stage === STAGES.length - 1;
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (sheetKind || (SK.on ? 'menu' : mode === 'way' ? 'kin' : focus === ROOT ? 'home' : ''))));
@@ -688,7 +694,9 @@ function results() {
 let qt; $('#q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(results, 90); });
 $('#q').addEventListener('focus', results);
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(qt); results(); $('#results .row')?.click(); } });
-function endSearch() { $('#q').value = ''; $('#q').blur(); $('#results').hidden = true; $('#q').placeholder = 'ابحث بالاسم والنسب'; }
+// زر البحث: يفتح البحث، وإن كان في الخانة اسم أظهر النتائج وأنزل لوحة المفاتيح
+$('#go').onclick = e => { e.preventDefault(); const q = $('#q'); clearTimeout(qt); if (!q.value.trim()) return q.focus(); q.blur(); results(); };
+function endSearch() { $('#q').value = ''; $('#q').blur(); $('#results').hidden = true; $('#q').placeholder = 'الاسم والنسب'; }
 function pick(title, cb) { picking = cb; $('#q').value = ''; $('#q').placeholder = title; $('#results').hidden = false; $('#q').focus(); results(); }
 function chosen(id) {
   if (!picking) store.set('recent', [id, ...store.get('recent', []).filter(x => x !== id)].slice(0, 6)); const cb = picking; picking = null; endSearch();
@@ -703,20 +711,41 @@ function route(a, b) {
     for (const [y, d] of near(x)) { const n = cost[x] + (d === 'side' ? 13 : 10) + (P[y].n ? 0 : 1); if (!(y in cost) || n < cost[y]) { cost[y] = n; from[y] = [x, d]; (B[n] ||= []).push(y); } } }
   if (!(b in cost)) return null; const path = [b], dir = []; let c = b; while (c !== a) { const [x, d] = from[c]; path.unshift(x); dir.unshift(d); c = x; } return { path, dir };
 }
-function kin(draw) {
+// كل خيار من خيارات القرابة طريق يُرسم: صعودًا إلى الملتقى ثم نزولًا، ومعه خطوة الزواج إن كانت القرابة به
+function relWay(a, b, o) {
+  const g = o.g, line = (pa, pb) => ({ path: [...pa, ...pb.slice(0, -1).reverse()], dir: [...pa.slice(1).map(() => 'up'), ...pb.slice(1).map(() => 'down')] });
+  if (o.kind === 'spouse') return { path: [a, b], dir: ['side'] };
+  const w = line(g.pa, g.pb);
+  if (o.kind === 'inlaw') return { path: [...w.path, b], dir: [...w.dir, 'side'] };
+  if (o.kind === 'inlaw2') return { path: [a, ...w.path], dir: ['side', ...w.dir] };
+  return w;
+}
+function ways(a, b) {
+  const L = relate(a, b).list.slice(0, 6).map(o => ({ ...relWay(a, b, o), t: o.t, n: o.n || (o.via ? 'عن طريق ' + short(o.via, 2) : '') }));
+  if (!L.length) { const w = route(a, b); if (w) L.push({ ...w, t: '', n: '' }); }
+  return L.map((w, i) => Object.assign(w, { a, b, i, of: L.length }));
+}
+const steps = n => n === 1 ? 'خطوة' : n === 2 ? 'خطوتان' : n <= 10 ? n + ' خطوات' : n + ' خطوة';
+function setWay(w) { if (mode !== 'way') hist.push({ id: focus }); mode = 'way'; way = w; }
+function kin(draw, k = 0) {
   const slot = (id, w) => `<button type="button" class="chip ${id ? 'on' : ''}" data-slot="${w}">${id ? esc(short(id, 3)) : 'اختر شخصًا'}<small>${w === 'a' ? 'الأول' : 'الثاني'}</small></button>`;
   let H = `<h2>ما الذي يجمعنا؟</h2><div class="slots">${slot(KA, 'a')}${slot(KB, 'b')}</div>`;
-  if (KA && KB) {
-    const r = KA === KB ? null : relate(KA, KB), w = KA === KB ? null : route(KA, KB);
-    if (KA === KB) H += '<p class="hint">اخترت الشخص نفسه في الخانتين.</p>';
-    else { if (r.list.length) H += r.list.slice(0, 3).map((o, i) => `<p class="rel">${i ? 'وأيضًا ' : esc(NM(KB)) + ' بالنسبة إلى ' + esc(NM(KA))}<b>${esc(o.t)}</b>${o.n ? `<small>${esc(o.n)}</small>` : ''}</p>`).join('');
-      else if (w) H += `<p class="rel">لا يجمعهما نسب قريب مكتوب، ويصل بينهما هذا الطريق<b>${(n => n === 1 ? 'خطوة' : n === 2 ? 'خطوتان' : n <= 10 ? n + ' خطوات' : n + ' خطوة')(w.path.length - 1)}</b></p>`;
-      else H += '<p class="rel">لا يوجد في الملف ما يصل بينهما.</p>';
-      if (w && draw) { const was = mode === 'way' ? null : { id: focus }; if (was) hist.push(was); mode = 'way'; way = w; } }
+  if (KA && KA === KB) H += '<p class="hint">اخترت الشخص نفسه في الخانتين.</p>';
+  else if (KA && KB) {
+    const L = ways(KA, KB); if (!L.length) H += '<p class="rel">لا يوجد في الملف ما يصل بينهما.</p>';
+    else if (!L[0].t) H += `<p class="rel">لا يجمعهما نسب قريب مكتوب، ويصل بينهما هذا الطريق<b>${steps(L[0].path.length - 1)}</b></p>`;
+    else H += `<p class="rel">${esc(NM(KB))} بالنسبة إلى ${esc(NM(KA))}${L.length > 1 ? '. اضغط أي قرابة لترى رسمها:' : ''}</p><div class="ways">` + L.map((w, i) => `<button type="button" class="chip ${i === k ? 'on' : ''}" data-way="${i}" aria-pressed="${i === k}"><span><b>${esc(w.t)}</b>${w.n ? `<small>${esc(w.n)}</small>` : ''}</span></button>`).join('') + '</div>';
+    if (L.length && draw) setWay(L[k] || L[0]);
   }
-  sheet('kin', H); if (draw && mode === 'way') render(nodes.has(String(KA)) ? KA : undefined);
+  const top = sheetKind === 'kin' ? $('#body').scrollTop : 0;
+  sheet('kin', H); $('#body').scrollTop = top; if (draw && mode === 'way') render(nodes.has(String(KA)) ? KA : undefined);
 }
-function openKin(b) { KA = P[ME] ? ME : 0; KB = b && b !== KA ? b : focus !== KA && mode === 'tree' ? focus : 0; if (SK.on) skyClose(); kin(true); }
+function openKin(b) {
+  if (!b && mode === 'way' && !SK.on) { KA = way.a; KB = way.b; return kin(false, way.i); }      // الطريق المرسوم الآن
+  KA = P[ME] ? ME : 0; KB = b && b !== KA ? b : focus !== KA && mode === 'tree' ? focus : 0; if (SK.on) skyClose(); kin(true);
+}
+// القرابة التالية والشاشة كلها للرسم
+$('#alt').onclick = () => { if (mode !== 'way') return; const L = ways(way.a, way.b); setWay(L[(way.i + 1) % L.length]); render(way.a); };
 
 /* ===== اليوم في العائلة ===== */
 let day = null, dec = null;
@@ -950,6 +979,7 @@ document.addEventListener('click', e => {
   if (d.card) { const id = +d.card; if (!SK.on) goto(id, { src: nodes.has(d.card) ? d.card : focus }); return card(id); }
   if (d.kin) return openKin(+d.kin);
   if (d.slot) return pick('اكتب اسم الشخص', id => { if (d.slot === 'a') KA = id; else KB = id; kin(true); });
+  if (d.way) { kin(true, +d.way); return $(`[data-way="${d.way}"]`)?.focus({ preventScroll: true }); }
   if (d.day) { day.setDate(day.getDate() + +d.day); return today(); }
   if (d.tab) return d.tab === 'today' ? today() : timeline();
   if (d.dec) { dec = +d.dec; return timeline(); }
