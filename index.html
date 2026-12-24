@@ -211,15 +211,16 @@ function term(a,b,g){ // describe b relative to a, via connection g (pa: a→com
   return {t:(fB?'من حفيدات ':'من أحفاد ')+gen_, n:meet};
 }
 const toYou=t=>t.replace(/(ها|ه)(?=[\s)،]|$)/g,'ك');
-function custom(a,b,g){ // what people say in everyday speech: by generation, and by the side of the family
-  const pa=g.pa, pb=g.pb, da=pa.length-1, db=pb.length-1, h=H(a), fB=P[b].g===1, fem=x=>P[x].g===1;
-  if(da+db<=2) return '';
-  const diff=da-db, side=fem(pa[1])?'خال':'عمّ';
-  if(diff>=2) return (fB?'جدّت':'جدّ')+h;
-  if(diff===1) return side+(fB?'ت':'')+h;
-  if(diff===0) return (fB?'بنت ':'ابن ')+side+(fem(pb[1])?'ت':'')+h;
-  if(diff===-1) return (fB?'بنت ':'ابن ')+(fem(pb[1])?'أخت':'أخي')+h;
-  return (fB?'حفيدت':'حفيد')+h;
+// ما يُنادى به في العرف، بلا ضمير: بالجيل، ثم بالجهة. من في جيل الأب عمّ من جهة الأب وخال من جهة الأم، ومن فوقه جدّ مهما علا
+function custom(a,b,g){
+  const pa=g.pa, pb=g.pb, da=pa.length-1, db=pb.length-1, fB=P[b].g===1, fem=x=>P[x].g===1;
+  if(da+db<=2||(da===2&&db===1)||(da===2&&db===2)||(da===1&&db===2)) return '';      // القرابة نفسها هي النداء: عمّه، ابن عمّه، ابن أخيه
+  const diff=da-db, side=da?(fem(pa[1])?'خال':'عمّ'):'';
+  if(diff>=2) return fB?'جدّة':'جدّ';
+  if(diff===1) return side+(fB?'ة':'');
+  if(diff===0) return (fB?'بنت ':'ابن ')+side+(fem(pb[1])?'ة':'');
+  if(diff===-1) return (fB?'بنت ':'ابن ')+(fem(pb[1])?'أخت':'أخ');
+  return fB?'حفيدة':'حفيد';
 }
 function fixOrd(s){return s.replace('الدرجة الثانيةة','الدرجة الثانية')}
 function allUp(id,maxD=14){ // every line from id up to each ancestor: Map anc -> [paths]
@@ -258,10 +259,10 @@ function relate(a,b){
   if((P[a].s||[]).includes(b)) add({kind:'spouse', t:(P[b].g?'زوجت':'زوج')+H(a)});
   for(const x of blood(a,b)) add({kind:'blood', g:x, ...term(a,b,x)});
   // by marriage: b is the spouse of one of a's relatives
-  for(const s of (P[b].s||[])){ if(!P[s]||s===a) continue; const g2=blood(a,s)[0]; if(g2&&!g2.pa.some(x=>parents(x).includes(b))){ const t=term(a,s,g2); add({kind:'inlaw',via:s,g:g2,t:(P[b].g?'زوجة ':'زوج ')+t.t.replace(/^أخو/,'أخي').replace(/^أبو/,'أبي')}); } }
+  for(const s of (P[b].s||[])){ if(!P[s]||s===a) continue; const g2=blood(a,s)[0]; if(g2&&!g2.pa.some(x=>parents(x).includes(b))){ const t=term(a,s,g2), c=custom(a,s,g2); add({kind:'inlaw',via:s,g:g2,c:c&&(P[b].g?'زوجة ':'زوج ')+c,t:(P[b].g?'زوجة ':'زوج ')+t.t.replace(/^أخو/,'أخي').replace(/^أبو/,'أبي')}); } }
   // by marriage: b is a relative of a's spouse
-  for(const s of (P[a].s||[])){ if(!P[s]||s===b) continue; const g2=blood(s,b)[0]; if(g2&&!g2.pb.some(x=>parents(x).includes(a))){ const t=term(s,b,g2); add({kind:'inlaw2',via:s,g:g2,t:t.t.replace(/(ه|ها)$/,'').replace(/(عمّ|خال|جدّ|حفيد)ت$/,'$1ة')+' '+(P[s].g?'زوجت':'زوج')+H(a)}); } }
-  out.forEach(o=>{ if(o.t)o.t=fixOrd(o.t); const c=o.kind==='blood'?custom(a,b,o.g):''; o.c=c&&c!==o.t?c:''; o.tc=o.t+(o.c?' ('+o.c+')':''); });
+  for(const s of (P[a].s||[])){ if(!P[s]||s===b) continue; const g2=blood(s,b)[0]; if(g2&&!g2.pb.some(x=>parents(x).includes(a))){ const t=term(s,b,g2), c=custom(s,b,g2); add({kind:'inlaw2',via:s,g:g2,c:c&&c+' '+(P[s].g?'زوجت':'زوج')+H(a),t:/^جدّت?(ه|ها) /.test(t.t)?(P[b].g?'جدّة ':'جدّ ')+(P[s].g?'زوجت':'زوج')+H(a)+t.t.replace(/^\S+/,''):t.t.replace(/(ه|ها)$/,'').replace(/(عمّ|خال|جدّ|حفيد)ت$/,'$1ة')+' '+(P[s].g?'زوجت':'زوج')+H(a)}); } }
+  out.forEach(o=>{ if(o.t)o.t=fixOrd(o.t); if(o.kind==='blood') o.c=custom(a,b,o.g); o.tc=o.t+(o.c?' ('+o.c+')':''); });
   // close kin (parents, children, siblings, grandparents, uncles/aunts, nephews…): the closest way only;
   // further kin: the closest three ways. Marriage ways are always kept.
   const bl=out.filter(o=>o.kind==='blood'), mar=out.filter(o=>o.kind!=='blood');
@@ -348,7 +349,7 @@ function years(p) {
   return b && d ? `${b} – ${d}` : d ? `ت ${d}` : b ? String(b) : dead(p) ? (p.g ? 'رحمها الله' : 'رحمه الله') : '';
 }
 function agoY(n) { return n === 1 ? 'سنة' : n === 2 ? 'سنتين' : n % 100 >= 3 && n % 100 <= 10 ? n + ' سنوات' : n + ' سنة'; }
-function relText(a, b) { if (a === b) return ''; try { return relate(a, b).list[0]?.t || ''; } catch { return ''; } }
+function relText(a, b) { if (a === b) return ''; try { return relate(a, b).list[0]?.tc || ''; } catch { return ''; } }
 const ME = ROOT;           // القرابة في التطبيق كله من صاحب الشجرة، ومن كتب اسمه يراها في «القرابة» وحدها ولا تُحفظ
 try { localStorage.removeItem('mine.me'); } catch {}
 
@@ -667,7 +668,7 @@ function card(id) {
 let IDX = null, picking = null;
 const nrm = s => s.normalize('NFKC').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[^\u0621-\u064Aa-z0-9 ]/gi, ' ');
 const SKIP = new Set(['بن', 'ابن', 'بنت', 'بت', 'ود', 'ال', 'الحاج', 'حاج']);
-function words(s) { const w = nrm(s).split(/\s+/).filter(Boolean), o = []; for (let i = 0; i < w.length; i++) { let t = w[i]; if (/^(عبد|ابو|ام|اب)$/.test(t) && w[i + 1]) t += w[++i]; else if (w[i + 1] === 'الدين') t += w[++i]; o.push(t); } const k = o.filter(t => !SKIP.has(t)); return k.length ? k : o; }
+function words(s) { const w = nrm(s).split(/\s+/).filter(Boolean), o = []; for (let i = 0; i < w.length; i++) { let t = w[i]; if (/^(عبد|ابو|ام|اب)$/.test(t) && w[i + 1]) t += w[++i]; else if (/^(الدين|الله)$/.test(w[i + 1])) t += w[++i]; o.push(t); } const k = o.filter(t => !SKIP.has(t)); return k.length ? k : o; }
 let VOC = new Set();
 function build() { if (IDX) return; IDX = {}; const n = {}; for (const i in P) for (const w of IDX[i] = words((P[i].n || '') + ' ' + (P[i].u || '') + ' ' + (P[i].o || ''))) { const b = w.replace(/^ال/, ''); n[b] = (n[b] || 0) + 1; } VOC = new Set(Object.keys(n).filter(w => n[w] > 2)); simC.clear(); }
 function lev(a, b, max) { if (Math.abs(a.length - b.length) > max) return 9; let r = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { let p = r[0]; r[0] = i; for (let j = 1; j <= b.length; j++) { const q = r[j]; r[j] = Math.min(r[j] + 1, r[j - 1] + 1, p + (a[i - 1] !== b[j - 1])); p = q; } } return r[b.length]; }
@@ -687,7 +688,7 @@ function search(q) {
   function rest(i, id, left) {   // بقية الكلمات: من الاسم نفسه أو من الآباء، مع السماح بتخطي جد
     if (i === T.length) return 0; let r = 99;
     const p = P[id];
-    for (const [u, c] of [[p.f, 0], [p.m, 1.2]]) if (u && P[u] && !(c && i > 1)) { const s = best(T[i], u, i === T.length - 1); if (s < 9) r = Math.min(r, s + c + rest(i + 1, u, left)); if (left > 0) r = Math.min(r, .7 + c + rest(i, u, left - 1)); }
+    for (const [u, c] of [[p.f, 0], [p.m, 1.2]]) if (u && P[u] && !(c && i > 1)) { for (let j = i, z = c; j < T.length && j - i < IDX[u].length; j++) { const s = best(T[j], u, j === T.length - 1); if (s >= 9 || (j > i && s >= 1.5)) break; z += s; r = Math.min(r, z + rest(j + 1, u, left)); } if (left > 0) r = Math.min(r, .7 + c + rest(i, u, left - 1)); }
     return r;
   }
   const out = [];
@@ -753,7 +754,7 @@ function relWay(a, b, o) {
   return w;
 }
 function ways(a, b) {
-  const L = relate(a, b).list.slice(0, 6).map(o => ({ ...relWay(a, b, o), t: o.t, n: o.n || (o.via ? 'عن طريق ' + short(o.via, 2) : '') }));
+  const L = relate(a, b).list.slice(0, 6).map(o => ({ ...relWay(a, b, o), t: o.tc, n: o.n || (o.via ? 'عن طريق ' + short(o.via, 2) : '') }));
   if (!L.length) { const w = route(a, b); if (w) L.push({ ...w, t: '', n: '' }); }
   return L.map((w, i) => Object.assign(w, { a, b, i, of: L.length }));
 }
